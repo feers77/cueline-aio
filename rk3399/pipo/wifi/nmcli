@@ -1,0 +1,143 @@
+#!/bin/sh
+# nmcli minimo para wifi-helper (panel WI-FI) sobre wpa_supplicant: el Pipo no tiene
+# NetworkManager (sin systemd ni udev). Solo entiende las llamadas que hace wifi-helper.c.
+# Va en el chroot Debian como /usr/local/bin/nmcli. DHCP: udhcpc de busybox, lanzado por
+# wifi-up.sh fuera del chroot (pid en /run/udhcpc-wlan0.pid).
+IF=wlan0
+W="wpa_cli -p /run/wpa_supplicant -i $IF"
+
+esc() { sed -e 's/\\/\\\\/g' -e 's/:/\\:/g'; }
+state() { $W status 2>/dev/null | sed -n "s/^$1=//p" | head -n 1; }
+netid() { $W list_networks | S="$1" awk -F'\t' 'NR>1 && $2==ENVIRON["S"] {print $1; exit}'; }
+in_range() { $W scan_results | S="$1" awk -F'\t' 'NR>1 && $5==ENVIRON["S"] {f=1} END {exit !f}'; }
+wait_link() {
+  i=0
+  while [ $i -lt "$1" ]; do
+    [ "$(state wpa_state)" = COMPLETED ] && return 0
+    sleep 1; i=$((i + 1))
+  done
+  return 1
+}
+wait_ip() {
+  p=$(cat /run/udhcpc-wlan0.pid 2>/dev/null)
+  if [ -n "$p" ]; then kill -USR2 "$p" 2>/dev/null; sleep 1; kill -USR1 "$p" 2>/dev/null; fi
+  i=0
+  while [ $i -lt 15 ]; do
+    [ -n "$(state ip_address)" ] && return 0
+    sleep 1; i=$((i + 1))
+  done
+  return 1
+}
+bring_up() {   # id -> 0 si enlazo
+  $W select_network "$1" >/dev/null
+  wait_link 25 || return 1
+  $W enable_network all >/dev/null
+  $W save_config >/dev/null
+  wait_ip
+  return 0
+}
+fail() {       # ssid, con_clave
+  $W enable_network all >/dev/null
+  if ! in_range "$1"; then echo "Error: No network with SSID '$1' found."
+  elif [ "$2" = 1 ]; then echo "Error: Secrets were required, but not provided (password)."
+  else echo "Error: Connection activation failed."; fi
+  exit 4
+}
+
+while :; do
+  case "${1:-}" in
+    -t) shift;;
+    -f|-w) shift 2;;
+    *) break;;
+  esac
+done
+
+case "${1:-} ${2:-}" in
+"con show")
+  $W list_networks | awk -F'\t' 'NR>1 {print $2}' | esc | sed 's/$/:802-11-wireless/'
+  ;;
+"con modify")
+  exit 0
+  ;;
+"con up")       # con up id SSID ifname IF
+  ssid=$4
+  id=$(netid "$ssid")
+  [ -n "$id" ] || { echo "Error: unknown connection."; exit 10; }
+  bring_up "$id" || fail "$ssid" 1
+  ;;
+"con delete")   # con delete id SSID
+  id=$(netid "$4")
+  [ -n "$id" ] || exit 10
+  $W remove_network "$id" >/dev/null
+  $W save_config >/dev/null
+  ;;
+"dev show")
+  st=$(state wpa_state); ip=$(state ip_address)
+  if [ "$st" = COMPLETED ] && [ -n "$ip" ]; then
+    echo "GENERAL.STATE:100 (connected)"
+    printf 'GENERAL.CONNECTION:%s\n' "$(state ssid | esc)"
+    echo "IP4.ADDRESS[1]:$ip/24"
+  else
+    echo "GENERAL.STATE:30 (disconnected)"
+    echo "GENERAL.CONNECTION:"
+  fi
+  ;;
+"dev connect")
+  $W enable_network all >/dev/null
+  $W reconnect >/dev/null
+  ;;
+"dev disconnect")
+  $W disconnect >/dev/null
+  p=$(cat /run/udhcpc-wlan0.pid 2>/dev/null)
+  [ -n "$p" ] && kill -USR2 "$p" 2>/dev/null
+  exit 0
+  ;;
+"dev wifi")
+  case "${3:-}" in
+  list)         # dev wifi list ifname IF --rescan yes|no
+    if [ "${7:-no}" = yes ]; then $W scan >/dev/null; sleep 5; fi
+    cur=
+    [ "$(state wpa_state)" = COMPLETED ] && cur=$(state ssid | esc)
+    $W scan_results | esc | CUR="$cur" awk -F'\t' 'NR>1 && $5!="" {
+      sig = 2 * ($3 + 100); if (sig > 100) sig = 100; if (sig < 0) sig = 0
+      sec = ($4 ~ /WPA|WEP|SAE/) ? "WPA2" : ""
+      printf "%s:%d:%s:%s\n", ($5 == ENVIRON["CUR"] ? "*" : " "), sig, sec, $5 }'
+    ;;
+  connect)      # dev wifi connect SSID [password PW] ifname IF
+    ssid=$4; pw=
+    [ "${5:-}" = password ] && pw=$6
+    old=$(netid "$ssid")
+    [ -n "$old" ] && $W remove_network "$old" >/dev/null
+    id=$($W add_network | tail -n 1)
+    case "$id" in ''|*[!0-9]*) echo "Error: add_network"; exit 1;; esac
+    hex=$(printf %s "$ssid" | od -An -tx1 | tr -d ' \n')
+    $W set_network "$id" ssid "$hex" >/dev/null
+    if [ -n "$pw" ]; then
+      case "$pw" in
+        [0-9a-fA-F]*) [ ${#pw} = 64 ] && psk=$pw || psk=;;
+        *) psk=;;
+      esac
+      [ -n "$psk" ] || psk=$(wpa_passphrase "$ssid" "$pw" 2>/dev/null | sed -n 's/^[[:space:]]*psk=//p' | tail -n 1)
+      case "$psk" in
+        ????????????????????????????????????????????????????????????????) ;;
+        *) $W remove_network "$id" >/dev/null; echo "Error: password must be 8 to 63 characters."; exit 4;;
+      esac
+      $W set_network "$id" psk "$psk" >/dev/null
+    else
+      $W set_network "$id" key_mgmt NONE >/dev/null
+    fi
+    if ! bring_up "$id"; then
+      $W remove_network "$id" >/dev/null
+      $W save_config >/dev/null
+      [ -n "$pw" ] && fail "$ssid" 1
+      fail "$ssid" 0
+    fi
+    ;;
+  *) echo "nmcli (rx3): no entiendo: $*" >&2; exit 2;;
+  esac
+  ;;
+*)
+  echo "nmcli (rx3): no entiendo: $*" >&2; exit 2
+  ;;
+esac
+exit 0

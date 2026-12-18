@@ -1,0 +1,13 @@
+[Unit]
+Description=RX3 boot touch menu (2 decks stable / 4 decks project)
+After=systemd-udev-trigger.service local-fs.target
+Before=rx3-deck.service rx3-watchdog.service 4deck-present.service 4deckd.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rx3/Rx3-flx4/rx3-handoff/rx3-boot-menu.sh
+TimeoutStartSec=25
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

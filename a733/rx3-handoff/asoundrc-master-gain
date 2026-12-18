@@ -1,0 +1,30 @@
+# Installed as <rootfs>/root/.asoundrc by the gpu tree (tools/gpu-install.sh, rx3-watchdog.sh).
+# It overrides ONLY the master output of the stable tree's /etc/asound.conf, which is rewritten
+# from the stable template at every boot and is not ours to edit.
+#
+# MASTER GAIN. The RX3 firmware keeps its digital master far below full scale: measured
+# 2026-12-05 on the stream going to the FLX6, its limiter never lets a peak past -14.6 dBFS
+# (channel meter at +12 dB), because in a real RX3 the analogue output stage supplies that gain.
+# The FLX6's DAC is fed directly, so the deck played ~14 dB quieter than any other source on the
+# same sound system.
+#
+# 5.0 = +14.0 dB puts the firmware's ceiling at -0.6 dBFS: as loud as it can go with NO clipping.
+# +20 dB (10.0) was tried the same day for more level at 0 dB on the meter: it reached 0.0 dBFS
+# and saturated with the meter at +8. Operator: keep the setting that cannot saturate.
+# 3.55 = +11 dB (2026-12-05, later the same day): at +14 the operator still heard saturation on
+# their sound system although the stream itself was clean (measured with their music: peak -4.0 dBFS,
+# no sample at the rail in 30 s) -- so it was downstream, in the analogue chain, and he asked for
+# a little less. Ceiling is now -3.6 dBFS.
+# 3.16 = +10 dB (2026-12-05, night): operator still heard a little saturation at full master on
+# their system; one more dB down. Ceiling now -4.6 dBFS.
+# 2.82 = +9 dB (2026-12-05, night): operator's rule -- base gain +9, the FLX6 MASTER knob adds up
+# to +5 on top, never more than +14 in total.
+# Headphones (rx3cue) are left alone.
+pcm.!rx3out {
+ type plug
+ slave.pcm {
+  type route
+  slave { pcm "rx3mix" channels 4 }
+  ttable { 0.0 2.82 1.1 2.82 }
+ }
+}

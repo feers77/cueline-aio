@@ -1,0 +1,154 @@
+
+===== machine =====
+Orange Pi 4 Pro
+
+xunlong,orangepi-4-pro arm,sun60iw2p1 
+Linux orangepi4pro 6.6.98-vendor-sun60iw2 #1 SMP PREEMPT Thu Sep 17 06:31:25 UTC 2026 aarch64 GNU/Linux
+PRETTY_NAME="Armbian_community 26.11.0-trunk.137 resolute"
+ARMBIAN_PRETTY_NAME="Armbian_community 26.11.0-trunk.137 resolute"
+Mem:            5839         690        4861           8         359        5148
+/dev/mmcblk1p1   58G  3,8G   54G   7% /
+
+===== can it run the 32-bit firmware natively? (must be yes: the player is ARM32 EABI5 soft-float) =====
+Features	: fp asimd aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm lrcpc dcpop asimddp
+armel static binary exit=42 (42 = runs)
+(a qemu-arm entry here must be removed: it would run the player emulated)
+CONFIG_PREEMPT_BUILD=y
+# CONFIG_PREEMPT_NONE is not set
+# CONFIG_PREEMPT_VOLUNTARY is not set
+CONFIG_PREEMPT=y
+CONFIG_PREEMPT_COUNT=y
+CONFIG_PREEMPTION=y
+# CONFIG_PREEMPT_DYNAMIC is not set
+CONFIG_PREEMPT_RCU=y
+CONFIG_COMPAT=y
+CONFIG_SND_USB_AUDIO=y
+CONFIG_USB_GADGET=y
+# CONFIG_PREEMPT_TRACER is not set
+# CONFIG_PREEMPTIRQ_DELAY_TEST is not set
+
+===== CPU cores (big ones get the firmware and the presenter) =====
+cpu0: capacity 385 max 1794000 gov performance
+cpu1: capacity 385 max 1794000 gov performance
+cpu2: capacity 385 max 1794000 gov performance
+cpu3: capacity 385 max 1794000 gov performance
+cpu4: capacity 385 max 1794000 gov performance
+cpu5: capacity 385 max 1794000 gov performance
+cpu6: capacity 1024 max 2002000 gov performance
+cpu7: capacity 1024 max 2002000 gov performance
+
+===== display (panel size and orientation decide RX3_PANEL / RX3_ROTATE) =====
+card0-HDMI-A-1: connected modes: 1200x1920 2560x1600 2560x1600 
+card0-Writeback-1: unknown modes: 
+fb0:  1200,3840
+fbcon:  
+total 0
+drwxr-xr-x  3 root root        120 Dec  5 15:49 .
+drwxr-xr-x 18 root root       3500 Dec  5 15:49 ..
+drwxr-xr-x  2 root root        100 Dec  5 15:49 by-path
+crw-rw----  1 root video  226,   0 Dec  5 15:49 card0
+crw-rw----  1 root video  226,   1 Dec  5 15:49 card1
+crw-rw----  1 root render 226, 128 Dec  5 15:49 renderD128
+
+===== GPU (driver, GLES version, clock steps -> RX3_GPU_*) =====
+1800000.gpu: gov performance cur 1008000000 freqs 400000000 600000000 800000000 1008000000
+3600000.npu: gov performance cur 852000000 freqs 492000000 852000000
+pvrsrvkm 
+libEGL.so libEGL.so.1 libEGL.so.1.1.0 libEGL_mesa.so.0 libEGL_mesa.so.0.0.0 libGLESv2.so libGLESv2.so.2 libGLESv2.so.2.1.0 libgbm.so libgbm.so.1 libgbm.so.1.0.0 
+
+===== temperatures and trips =====
+thermal_zone0 cpub_thermal_zone 87202 trips: 70000 90000 110000
+thermal_zone1 ddr_thermal_zone 83249 trips: 110000  
+thermal_zone2 npu_thermal_zone 80594 trips: 110000  
+thermal_zone3 cpul_thermal_zone 88795 trips: 70000 90000 110000
+thermal_zone4 gpu_thermal_zone 84783 trips: 60000 105000 110000
+idle-cpu2 0/100
+idle-cpu3 0/100
+idle-cpu4 0/100
+idle-cpu5 0/100
+idle-cpu6 0/100
+idle-cpu7 0/100
+cpufreq-cpu0 0/8
+cpufreq-cpu6 0/11
+devfreq-1800000.gpu 0/3
+devfreq-3600000.npu 0/1
+
+===== input devices (the touchscreen: direct-touch property, axis ranges -> RX3_TOUCH_*) =====
+event0: axp8191-pek | props 0 | abs 0
+event1: CHIPSEA  WAVESHARE    Touchscreen | props 0 | abs 10000000003
+
+===== sound cards (the FLX6 brings its own; this is what exists without it) =====
+ 0 [sndi2s4        ]: sndi2s4 - sndi2s4
+                      sndi2s4 - ES8389 HiFi
+ 1 [allwinnerhdmi  ]: allwinner-hdmi - allwinner-hdmi
+                      allwinner-hdmi
+ 2 [DDJFLX6        ]: USB-Audio - DDJ-FLX6
+                      AlphaTheta Corporation DDJ-FLX6 at usb-sunxi-ehci-1.3, high speed
+
+===== USB (host controllers and what is plugged; the FLX6 is 2b73:*) =====
+2-1.2.3: 0951:1666 DataTraveler 3.0 speed 5000
+2-1.2: 05e3:0626 USB3.1 Hub speed 5000
+2-1: 05e3:0626 USB3.1 Hub speed 5000
+3-1.3: 0712:000a WAVESHARE    speed 12
+3-1: 1a40:0101 USB 2.0 Hub speed 480
+5-1.2: 05e3:0610 USB2.1 Hub speed 480
+5-1.3: 2b73:0038 DDJ-FLX6 speed 480
+5-1: 05e3:0610 USB2.1 Hub speed 480
+usb1: 1d6b:0002 xHCI Host Controller speed 480
+usb2: 1d6b:0003 xHCI Host Controller speed 10000
+usb3: 1d6b:0002 EHCI Host Controller speed 480
+usb4: 1d6b:0001 OHCI Host Controller speed 12
+usb5: 1d6b:0002 EHCI Host Controller speed 480
+axp515-usb-power-supply dwc3 dwc3-of-simple ehci-platform ohci-platform sunxi-ehci sunxi-ohci sunxi-plat-dwc3 sunxi-usb-power-limit sunxi-usb-power-supply sunxi_usb_udc xhci-hcd 
+/sys/devices/platform/soc@3000000/4101000.ehci0-controller/ehci_enable
+/sys/devices/platform/soc@3000000/4200000.ehci1-controller/ehci_enable
+/sys/bus/usb/devices/1-0:1.0/usb1-port1/disable
+/sys/bus/usb/devices/2-0:1.0/usb2-port1/disable
+/sys/bus/usb/devices/2-1.2:1.0/2-1.2-port1/disable
+/sys/bus/usb/devices/2-1.2:1.0/2-1.2-port2/disable
+(a 'disable' file per hub port = port power can be switched: FLX6 recovery possible)
+
+===== network =====
+end0  down
+lo  unknown
+wlan0 wifi up
+wlan0:wifi:connected
+lo:loopback:connected (externally)
+p2p-dev-wlan0:wifi-p2p:disconnected
+end0:ethernet:unavailable
+
+===== packages the build needs =====
+ok   gcc
+ok   gcc-arm-linux-gnueabi
+ok   libc6-dev-armel-cross
+ok   libegl-dev
+ok   libgles-dev
+ok   libgbm-dev
+ok   libdrm-dev
+ok   libfreetype-dev
+ok   python3
+ok   network-manager
+ok   fonts-dejavu-core
+
+===== what rx3-board.sh would decide here =====
+RX3_BOARD=opi4pro-a733
+RX3_CORES_BIG=6,7
+RX3_CORES_SMALL=0,1,2,3,4,5
+RX3_CORES_BRIDGE=0,1
+RX3_DRM_CARD=/dev/dri/card0
+RX3_PANEL=1200x1920
+RX3_ROTATE=90
+RX3_GPU_DEVFREQ=/sys/class/devfreq/1800000.gpu
+RX3_GPU_HZ=1008000000
+RX3_GPU_MID_HZ=800000000
+RX3_GPU_COOL_HZ=800000000
+RX3_GPU_HOT_C=100
+RX3_GPU_TRIP_MC=105000
+RX3_HAS_G2D=1
+RX3_USB_REBIND=xhci-hcd:*.auto sunxi-ehci:4101000.ehci0-controller
+RX3_WIFI_IF=wlan0
+RX3_TOUCH_MATCH=waveshare
+RX3_TOUCH_EVENT=
+RX3_TOUCH_SWAP=0
+RX3_TOUCH_INVX=0
+RX3_TOUCH_INVY=0

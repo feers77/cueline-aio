@@ -1,0 +1,35 @@
+# firmware files and keys never belong in this repository
+*.UPD
+*.upd
+*.zip
+*.key
+rbp
+rbp-pi
+rbp-pi-bin
+extracted/
+# images, dumps and build outputs
+*.img
+*.img.gz
+*.img.xz
+*.tgz
+*.tar
+*.tar.*
+*.o
+*.so
+*.elf
+*.log
+__pycache__/
+*.pyc
+build/
+dl/
+PENDIENTE.md
+runtime-symlinks.json
+pi-runtime/
+*.partial
+# decryption stays outside this repository: users bring decrypted files (firmware/README.md)
+recover-firmware.py
+firmware_image.py
+firmware/*
+!firmware/README.md
+*.cramfs
+*.iso

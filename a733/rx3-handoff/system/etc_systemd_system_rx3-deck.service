@@ -1,0 +1,15 @@
+[Unit]
+Description=XDJ-RX3 all-in-one deck (bring-up: firmware + panel + FLX6 + audio)
+After=multi-user.target network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# bring-up backgrounds the firmware/presenter/bridge with setsid; never let systemd reap them
+KillMode=none
+ExecStart=/opt/rx3/Rx3-flx4/rx3-handoff/rx3-bringup.sh
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

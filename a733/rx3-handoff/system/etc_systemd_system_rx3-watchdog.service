@@ -1,0 +1,14 @@
+[Unit]
+Description=XDJ-RX3 deck watchdog (keeps daemons alive, handles USB hotplug)
+After=network.target sound.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/opt/rx3/Rx3-flx4/rx3-handoff/rx3-watchdog.sh
+Restart=always
+RestartSec=3
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

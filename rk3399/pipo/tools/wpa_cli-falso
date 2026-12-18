@@ -1,0 +1,9 @@
+#!/bin/sh
+# wpa_cli falso para probar pipo/wifi/nmcli en el proxy
+while [ "${1#-}" != "$1" ]; do shift 2; done
+case "$1" in
+status) printf 'bssid=aa:bb:cc:dd:ee:ff\nfreq=5180\nssid=HomeNet\nid=0\nwpa_state=COMPLETED\nip_address=192.168.1.50\naddress=02:00:00:00:00:01\n';;
+list_networks) printf 'network id / ssid / bssid / flags\n0\tHomeNet\tany\t[CURRENT]\n1\tOtra\tany\t\n';;
+scan_results) printf 'bssid / frequency / signal level / flags / ssid\naa:bb:cc:dd:ee:ff\t5180\t-48\t[WPA2-PSK-CCMP][ESS]\tHomeNet\n11:22:33:44:55:66\t2437\t-80\t[ESS]\tAbierta\n11:22:33:44:55:67\t2437\t-90\t[WPA2-PSK-CCMP][ESS]\t\n';;
+*) echo OK;;
+esac

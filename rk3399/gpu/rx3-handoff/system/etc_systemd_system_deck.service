@@ -1,0 +1,9 @@
+[Unit]
+Description=AZ/CDJ native deck (EP122 bench)
+After=multi-user.target network.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/root/az/start-deck.sh
+[Install]
+WantedBy=multi-user.target

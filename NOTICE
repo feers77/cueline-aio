@@ -1,0 +1,8 @@
+Cueline AIO -- (c) 2026 feers77 and contributors
+The XDJ-RX3 firmware as an all-in-one deck on ARM single-board computers (Allwinner A733, RK3399).
+
+Our code is licensed under the Apache License 2.0 (LICENSE); the documentation under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Third-party parts keep their own licences: see THIRD_PARTY.md.
+
+Not affiliated with or endorsed by Pioneer DJ or AlphaTheta. "XDJ", "DDJ", "CDJ" and "rekordbox" are their
+trademarks, used only as descriptive references. No Pioneer/AlphaTheta firmware, code, fonts or artwork are included.

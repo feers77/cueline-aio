@@ -1,0 +1,25 @@
+1745231ba3ec2ed9920a7931639560e9fbd89f1848b7249a606409caf92626b1       8388608  loader       ok
+952cab8a996d0a860b009d2215877d9d0f061f4868bb224f4ca0dc52356d2770       4194304  uboot        ok
+d080aa9997eea46e2f21f2262ef424f769fdfb82b87dae639902484dab5190f1       4194304  trust        ok
+bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8       4194304  misc         ok
+f997aaee8dc2567536d505f243cd5566a1fc6b6eb22690e47561c7606859da3b      16777216  resource     ok
+89036b9647e832e909d4b4501db58688e7b553a7ef7158c55c7995941d1fd01f      25165824  kernel       ok
+2e469b0fa4ce10e43912966b906c02813e86e6c11667676c007c642a8dd21cc7      33554432  boot         ok
+24f311ef8b5b104062ba5c7b5caa6f053054a5293a5e0246c1414413908a6fc6      67108864  recovery     ok
+886a3281a5ebd092d6ff398849ff77748435c2b56cda3a784bf30a83bc44d5c0     117440512  backup       ok
+c4bf1630195096075612d961d4638de998999e40b8d13218c958c9c3370f6069     134217728  cache        ok
+5d1f61db48b822c5b4109b8c985ec24a4ab7598275103b72853545a29d98afbe    4294967296  system       ok
+7f6c45ac16999d0d86b46c040fce6f21fbbd956492f199a5d1235ad6df074670      16777216  metadata     ok
+c35020473aed1b4642cd726cad727b63fff2824ad68cedd7ffb73c7cbd890479         32768  verity_mode  ok
+bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8       4194304  reserved     ok
+07854d2fef297a06ba81685e660c332de36d5d18d546927d30daad6d7fda1541        524288  frp          ok
+bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8       4194304  boot0        ok
+bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8       4194304  boot1        ok
+cruce uboot     igual al volcado anterior
+cruce trust     igual al volcado anterior
+cruce resource  igual al volcado anterior
+cruce kernel    igual al volcado anterior
+cruce boot      igual al volcado anterior
+cruce recovery  igual al volcado anterior
+suma de tramos (sin boot0/boot1): 4731731968 bytes; disco: 62579015680
+RESULTADO: TODO COINCIDE

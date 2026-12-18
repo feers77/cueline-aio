@@ -1,0 +1,13 @@
+#!/bin/sh
+# udhcpc para wlan0 en el Pipo: direccion y ruta por defecto con metrica alta, para que el
+# cable (eth0), si esta, siga siendo la salida preferida.
+case "$1" in
+  deconfig)
+    ifconfig $interface 0.0.0.0 up
+    ;;
+  bound|renew)
+    ifconfig $interface $ip netmask ${subnet:-255.255.255.0} up
+    while route del default dev $interface 2>/dev/null; do :; done
+    for r in $router; do route add default gw $r dev $interface metric 600; break; done
+    ;;
+esac

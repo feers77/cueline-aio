@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""rx3-hotplug (i3): USB de musica en caliente para el firmware RX3 nativo.
+
+Mismo contrato que gpu/rx3-handoff/rx3-hotplugd.py del 733, sin FLX6 (la FLX6
+debe estar enchufada antes de arrancar: el firmware abre el audio una vez).
+
+  - 2 slots (usb1, usb2). Cada pendrive se monta en $R/media/usbN/<sdX1>.
+  - Llega: mount, /proc/mounts del chroot actualizado (el firmware lo relee tras
+    cada token y descarta el slot que no aparece), y tokens
+    disconnect -> connect -> mount por los FIFO udev_usbctnN / udev_usbN.
+  - Se saca: umount, token "umount", token "disconnect". Se puede meter otro.
+  - USB STOP del firmware: lo pide por /dev/rx3-priv; aqui se desmonta.
+    El pendrive queda desmontado hasta sacarlo y volver a meterlo.
+  - Si el firmware se reinicia, se vuelve a anunciar todo.
+Estado: /run/rx3-hotplug.json. Log: $RX3_LOG_DIR/hotplug.log.
+Uso: rx3-hotplug [--fw-pid PID]   (sale solo cuando muere el firmware)
+"""
+import glob, json, os, re, select, signal, socket, subprocess, sys, threading, time
+
+R = os.environ.get('RX3_ROOT', '/root/rx3-rootfs')
+LOGD = os.environ.get('RX3_LOG_DIR', '/var/log/rx3')
+STATUS = '/run/rx3-hotplug.json'
+FS_OK = ('vfat', 'exfat', 'ntfs', 'hfsplus')
+VFAT_OPTS = 'flush,rw,dmask=000,fmask=000,shortname=mixed,utf8,noatime,usefree'
+FW_WARMUP_S = 15          # el firmware debe llevar este tiempo vivo antes de anunciar
+lock = threading.RLock()
+fw_pid = 0
+fw_born = 0.0
+
+
+def log(msg):
+    line = '%s %s' % (time.strftime('%H:%M:%S'), msg)
+    print(line, flush=True)
+    try:
+        os.makedirs(LOGD, exist_ok=True)
+        with open(LOGD + '/hotplug.log', 'a') as f:
+            f.write(line + '\n')
+    except OSError:
+        pass
+
+
+def sh(*a, timeout=15):
+    try:
+        return subprocess.run(a, capture_output=True, text=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return subprocess.CompletedProcess(a, 1, '', str(e))
+
+
+def read(path, default=''):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def mounts():
+    out = {}
+    for line in read('/proc/self/mounts').splitlines():
+        p = line.split()
+        if len(p) >= 3 and p[1].startswith(R + '/media/usb'):
+            out[p[1].replace('\\040', ' ')] = (p[0], p[2])
+    return out
+
+
+def token(fifo, text):
+    """echo -n al FIFO del firmware. False si nadie lo lee todavia (ENXIO)."""
+    try:
+        fd = os.open('%s/proc/%s' % (R, fifo), os.O_WRONLY | os.O_NONBLOCK)
+    except OSError:
+        return False
+    try:
+        os.write(fd, text.encode())
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def fw_listening():
+    try:
+        os.close(os.open(R + '/proc/udev_usbctn1', os.O_WRONLY | os.O_NONBLOCK))
+        return True
+    except OSError:
+        return False
+
+
+def write_mtab():
+    lines = ['rootfs / rootfs rw 0 0', 'proc /proc proc rw,relatime 0 0', 'sysfs /sys sysfs rw,relatime 0 0',
+             'tmpfs /tmp tmpfs rw,relatime 0 0', 'ubi6:settings /root/settings ubifs rw,relatime 0 0',
+             'ubi10:gui /root/gui ubifs ro,relatime 0 0']
+    for mp, (src, fs) in sorted(mounts().items()):
+        inside = mp[len(R):]
+        fs = 'fuseblk' if fs in ('exfat', 'ntfs', 'ntfs3', 'fuseblk') else fs
+        lines.append('/dev/%s %s %s rw,noatime 0 0' % (os.path.basename(inside), inside, fs))
+    tmp = R + '/proc/mounts.new'
+    with open(tmp, 'w') as f:
+        f.write('\n'.join(lines) + '\n')
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, R + '/proc/mounts')
+
+
+class Stick:
+    def __init__(self, kname, slot, fstype, label):
+        self.kname, self.slot, self.fstype, self.label = kname, slot, fstype, label
+        self.state = 'new'            # new -> mounted -> ejected | failed
+        self.told_fw = 0
+        self.inside = '/media/usb%d/%s' % (slot, kname)
+        self.mp = R + self.inside
+
+
+sticks = {}
+
+
+def root_disk():
+    src = sh('findmnt', '-n', '-o', 'SOURCE', '/').stdout.strip()
+    return sh('lsblk', '-no', 'PKNAME', src).stdout.strip() if src.startswith('/dev/') else ''
+
+
+def usb_volumes(skip_disk):
+    """Volumenes USB con un sistema de archivos que montamos. Nunca el disco del que
+    arrancamos (RX3EFI y el root del propio pendrive de arranque)."""
+    out = {}
+    for sysb in sorted(glob.glob('/sys/class/block/sd*')):
+        k = os.path.basename(sysb)
+        real = os.path.realpath(sysb)
+        if '/usb' not in real:
+            continue
+        disk = re.sub(r'[0-9]+$', '', k)
+        if skip_disk and disk == skip_disk:
+            continue
+        if re.fullmatch(r'sd[a-z]+', k) and glob.glob(sysb + '/' + k + '[0-9]*'):
+            continue
+        kv = dict(l.split('=', 1) for l in sh('blkid', '-o', 'export', '/dev/' + k, timeout=8).stdout.splitlines() if '=' in l)
+        if kv.get('TYPE') in FS_OK:
+            out[k] = (kv['TYPE'], kv.get('LABEL', 'USB'))
+    return out
+
+
+def mount_stick(s):
+    os.makedirs(s.mp, exist_ok=True)
+    dev = '/dev/' + s.kname
+    if s.fstype == 'vfat':
+        r = sh('mount', '-t', 'vfat', '-o', VFAT_OPTS, dev, s.mp)
+    elif s.fstype == 'exfat':
+        r = sh('mount', '-t', 'exfat', '-o', 'rw,noatime,dmask=000,fmask=000', dev, s.mp)
+    elif s.fstype == 'ntfs':
+        r = sh('mount', '-t', 'ntfs3', '-o', 'ro,noatime', dev, s.mp)
+    else:
+        r = sh('mount', '-o', 'ro,noatime', dev, s.mp)
+    if r.returncode:
+        log('%s: mount fallo: %s' % (s.kname, r.stderr.strip()[:160]))
+        try: os.rmdir(s.mp)
+        except OSError: pass
+        return False
+    try:
+        with open('/sys/block/%s/queue/read_ahead_kb' % re.sub(r'[0-9]+$', '', s.kname), 'w') as f:
+            f.write('2048')
+    except OSError:
+        pass
+    node = '%s/dev/%s' % (R, s.kname)
+    try: os.unlink(node)
+    except OSError: pass
+    try:
+        os.mknod(node, 0o666 | 0o060000, os.stat(dev).st_rdev)
+        os.chmod(node, 0o666)
+    except OSError as e:
+        log('%s: mknod en el chroot fallo: %s' % (s.kname, e))
+    os.makedirs(R + '/tmp/rx3-labels', exist_ok=True)
+    with open('%s/tmp/rx3-labels/usb%d' % (R, s.slot), 'w') as f:
+        f.write(s.label + '\n')
+    write_mtab()
+    s.state = 'mounted'
+    lib = any(os.path.exists(s.mp + p + '/rekordbox/export.pdb') for p in ('/PIONEER', '/.PIONEER'))
+    log('%s (%s, "%s") montado en USB%d, rekordbox: %s' % (s.kname, s.fstype, s.label, s.slot, 'si' if lib else 'no'))
+    return True
+
+
+def announce(s, pid):
+    n = s.slot
+    if not token('udev_usbctn%d' % n, 'disconnect'):
+        return False
+    time.sleep(3)
+    token('udev_usbctn%d' % n, 'connect')
+    time.sleep(3)
+    if token('udev_usb%d' % n, 'mount ' + s.inside):
+        s.told_fw = pid
+        log('%s anunciado al firmware (pid %d) como %s' % (s.kname, pid, s.inside))
+        return True
+    return False
+
+
+def drop_stick(s, why):
+    if s.mp in mounts():
+        if sh('umount', s.mp).returncode:
+            sh('umount', '-l', s.mp)
+    try: os.rmdir(s.mp)
+    except OSError: pass
+    for p in ('%s/dev/%s' % (R, s.kname), '%s/tmp/rx3-labels/usb%d' % (R, s.slot)):
+        try: os.unlink(p)
+        except OSError: pass
+    write_mtab()
+    token('udev_usb%d' % s.slot, 'umount ' + s.inside)
+    token('udev_usbctn%d' % s.slot, 'disconnect')
+    log('%s salio del slot USB%d (%s)' % (s.kname, s.slot, why))
+    sticks.pop(s.kname, None)
+
+
+def reconcile():
+    with lock:
+        present = usb_volumes(root_disk())
+        live = mounts()
+        for s in list(sticks.values()):
+            if s.kname not in present:
+                drop_stick(s, 'sacado')
+            elif s.state == 'mounted' and s.mp not in live:
+                s.state = 'ejected'          # USB STOP: quieto hasta sacarlo y volver a meterlo
+                try: os.unlink('%s/dev/%s' % (R, s.kname))
+                except OSError: pass
+                write_mtab()
+                log('%s expulsado con USB STOP; esperando que lo saquen' % s.kname)
+        for k, (fstype, label) in present.items():
+            if k in sticks:
+                continue
+            free = [n for n in (1, 2) if n not in {x.slot for x in sticks.values()}]
+            if not free:
+                continue
+            s = Stick(k, free[0], fstype, label)
+            sticks[k] = s
+            if not mount_stick(s):
+                s.state = 'failed'
+        if time.time() - fw_born >= FW_WARMUP_S and fw_listening():
+            for s in list(sticks.values()):
+                if s.state == 'mounted' and s.told_fw != fw_pid:
+                    announce(s, fw_pid)
+        st = {'t': time.time(), 'fw': fw_pid,
+              'usb': {str(s.slot): {'dev': s.kname, 'state': s.state, 'label': s.label, 'fs': s.fstype,
+                                    'announced': s.told_fw == fw_pid} for s in sticks.values()}}
+        try:
+            with open(STATUS + '.new', 'w') as f:
+                json.dump(st, f)
+            os.replace(STATUS + '.new', STATUS)
+        except OSError:
+            pass
+
+
+def priv_loop():
+    """USB STOP: el firmware escribe 'umount /media/usbN/xxx' en /dev/rx3-priv."""
+    path = R + '/dev/rx3-priv'
+    while True:
+        try:
+            fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        except OSError:
+            time.sleep(1)
+            continue
+        buf = b''
+        while True:
+            select.select([fd], [], [], 1.0)
+            try:
+                chunk = os.read(fd, 4096)
+            except BlockingIOError:
+                continue
+            except OSError:
+                break
+            buf += chunk
+            while b'\n' in buf:
+                line, buf = buf.split(b'\n', 1)
+                cmd, _, arg = line.decode(errors='replace').strip().partition(' ')
+                if cmd == 'umount' and re.fullmatch(r'/media/usb[12]/[A-Za-z0-9]+', arg):
+                    with lock:
+                        os.sync()
+                        if (R + arg) in mounts():
+                            if sh('umount', R + arg).returncode:
+                                sh('umount', '-l', R + arg)
+                        write_mtab()
+                        log('USB STOP: firmware desmonto %s' % arg)
+
+
+def main():
+    global fw_pid, fw_born
+    pid = 0
+    if '--fw-pid' in sys.argv:
+        pid = int(sys.argv[sys.argv.index('--fw-pid') + 1])
+    fw_pid, fw_born = pid or 1, time.time()
+    threading.Thread(target=priv_loop, daemon=True).start()
+    nl = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15)
+    nl.bind((0, 1))
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *a: stop.set())
+    log('hotplug i3 iniciado, root %s, firmware pid %s' % (R, pid))
+    last, pending = 0.0, time.time()
+    while not stop.is_set():
+        if pid and not alive(pid):
+            log('el firmware termino; salgo')
+            break
+        r, _, _ = select.select([nl], [], [], 0.25)
+        if r:
+            try: msg = nl.recv(16384)
+            except OSError: msg = b''
+            if b'SUBSYSTEM=block' in msg or b'SUBSYSTEM=usb' in msg:
+                pending = time.time() + 0.6
+        now = time.time()
+        if (pending and now >= pending) or now - last >= 4.0:
+            pending, last = 0.0, now
+            try:
+                reconcile()
+            except Exception as e:
+                log('reconcile error: %r' % e)
+    for s in list(sticks.values()):
+        if s.mp in mounts():
+            sh('umount', '-l', s.mp)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
