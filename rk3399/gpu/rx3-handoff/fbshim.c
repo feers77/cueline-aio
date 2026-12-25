@@ -100,6 +100,10 @@ extern int read(int,void*,unsigned);
 static void pace(struct outpcm *o,unsigned long frames);
 #define N4_MAX 2048
 static char n4_name[64];static int n4_gain=65536,n4_state,n4_down;   /* state: 0 unread, 1 off, 2 on */
+/* The firmware asks for 2 periods of 64 frames (2.9 ms): on a general-purpose kernel any scheduling
+   hiccup empties that and the stream restarts (audible cut). The real card gets n4_periods periods
+   instead (8 x 64 = 512 frames, 11.6 ms); the blocking write keeps it full. */
+static int n4_periods=8;
 static void *n4_pcm;static struct outpcm *n4_master,*n4_cue;
 static int n4_cuebuf[2*N4_MAX],n4_out[4*N4_MAX];static unsigned long n4_cueframes;
 static int n4_on(void){
@@ -107,7 +111,10 @@ static int n4_on(void){
   int i=0,k=0;while(b[i]&&b[i]!='\n'&&b[i]!=' '&&k<63)n4_name[k++]=b[i++];n4_name[k]=0;
   while(b[i]=='\n'||b[i]==' ')i++;
   if(b[i]>='0'&&b[i]<='9'){int g=0;while(b[i]>='0'&&b[i]<='9'&&g<10000000)g=g*10+(b[i++]-'0');if(g>0)n4_gain=g;}
-  n4_state=k?2:1;if(k){logtext("RX3 native4: output ");logtext(n4_name);logresult(" gain",n4_gain);}}
+  /* optional third value: card buffer in periods (see n4_periods) */
+  while(b[i]=='\n'||b[i]==' ')i++;
+  if(b[i]>='0'&&b[i]<='9'){int g=0;while(b[i]>='0'&&b[i]<='9'&&g<1000)g=g*10+(b[i++]-'0');if(g>=2&&g<=64)n4_periods=g;}
+  n4_state=k?2:1;if(k){logtext("RX3 native4: output ");logtext(n4_name);logresult(" gain",n4_gain);logresult("RX3 native4: buffer periods",n4_periods);}}
  return n4_state==2;
 }
 static int n4_s32(const void *buf,int f,unsigned long i){
@@ -132,7 +139,7 @@ static int n4_open(struct outpcm *o){
  e=rany(p,hp);if(e>=0)e=racc(p,hp,3);if(e>=0)e=rfmt(p,hp,10);if(e>=0)e=rch(p,hp,4);
  if(e>=0){unsigned v=o->rate>=8000?o->rate:44100;e=rrate(p,hp,&v,0);}
  if(e>=0){unsigned long v=o->period?o->period:64;e=rper(p,hp,&v,0);}
- if(e>=0){unsigned v=o->periods?o->periods:4;e=rpers(p,hp,&v,0);}
+ if(e>=0){unsigned v=o->periods>(unsigned)n4_periods?o->periods:(unsigned)n4_periods;e=rpers(p,hp,&v,0);}
  if(e>=0)e=rhw(p,hp);
  if(e>=0)e=rprep(p);
  free(hp);
